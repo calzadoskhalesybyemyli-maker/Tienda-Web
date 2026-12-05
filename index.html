@@ -8,7 +8,7 @@
   var API_URL="https://khalesi-api.calzados-khalesy-by-emyli.workers.dev";
   function runner(ok, fail){
     return new Proxy({}, {
-      get: function(_, name){
+      get: function(_, name){ff
         if (name === "withSuccessHandler") return function(fn){ return runner(fn, fail); };
         if (name === "withFailureHandler") return function(fn){ return runner(ok, fn); };
         if (name === "withUserObject") return function(){ return runner(ok, fail); };
@@ -51,15 +51,15 @@
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-<title>Calzados Khalesi by Emyli | Calzados Khalesy para niñas</title>
-<meta name="description" content="Calzados Khalesi by Emyli: calzado para niñas con diseño, comodidad y estilo. Conoce la colección de Khalesy y pide por WhatsApp. Envíos a todo el país.">
+<title>Calzados Khalesi by Emyli | Sandalias y ballerinas para niñas</title>
+<meta name="description" content="Calzados Khalesi by Emyli: Descubre sandalias y ballerinas para niñas fabricadas con diseños delicados, biocuero y planta de expansión acolchonada. Conoce nuestra colección y encuentra su talla.">
 <meta name="keywords" content="calzados khalesi, calzados khalesy, khalesi by emyli, khalesy, calzado para niñas, zapatos para niñas, sandalias para niñas, calzado infantil Perú">
 <meta name="author" content="Emyli">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://calzadoskhalesy.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Calzados Khalesi by Emyli">
-<meta property="og:title" content="Calzados Khalesi by Emyli | Calzados Khalesy para niñas">
+<meta property="og:title" content="Calzados Khalesi by Emyli | Sandalias y ballerinas para niñas">
 <meta property="og:description" content="Calzado para niñas con diseño, comodidad y estilo. Conoce la colección de Khalesy.">
 <meta property="og:url" content="https://calzadoskhalesy.com/">
 <meta property="og:locale" content="es_PE">
