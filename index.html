@@ -2344,7 +2344,6 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
   }
 
   // Pide los datos de la tienda al servidor (igual que hace la propia tienda).
-  // Así funciona también en incógnito o cuando no hay caché.
   function requestStore(){
     if (storeRequested) return;
     var run = window.google && window.google.script && window.google.script.run;
@@ -2360,7 +2359,7 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
     } catch(e){ storeRequested = false; }
   }
 
-  function findProductName(key){
+  function findProduct(key){
     var sources = [storeCache, getPreloadedStore()];
     for (var s = 0; s < sources.length; s++) {
       var list = (sources[s] && Array.isArray(sources[s].products)) ? sources[s].products : [];
@@ -2368,22 +2367,48 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
         var p = list[i];
         if (!p) continue;
         if (String(p.sku || "").trim() === key || String(p.id || "") === key || slug(p.name) === key) {
-          return String(p.name || "");
+          return p;
         }
       }
     }
-    return "";
+    return null;
   }
 
-  function findCard(name){
-    var target = String(name).trim().toLowerCase();
+  // Identificador de la foto del producto (lo que aparece en la URL de la imagen).
+  function photoIdOf(p){
+    var url = String(p.imageUrl || (p.images && p.images[0] && p.images[0].url) || "");
+    var m = url.match(/\/d\/([A-Za-z0-9_-]+)/) || url.match(/[?&]id=([A-Za-z0-9_-]+)/);
+    return m ? m[1] : "";
+  }
+
+  function visibleOutsideModal(el){
+    if (!el.offsetParent) return false;
+    if (el.closest("#" + MODAL_ID + ", #adminDrawer, #cartDrawerPanel, header, nav, footer")) return false;
+    return true;
+  }
+
+  // Busca la foto de la tarjeta del producto. Es más seguro que buscar el nombre.
+  function findCardByPhoto(p){
+    var id = photoIdOf(p);
+    if (!id) return null;
+    var imgs = document.images;
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i];
+      if (img.src && img.src.indexOf(id) > -1 && visibleOutsideModal(img)) return img;
+    }
+    return null;
+  }
+
+  // Respaldo: busca el nombre exacto como texto de una tarjeta.
+  function findCardByName(p){
+    var target = String(p.name || "").trim().toLowerCase();
+    if (!target) return null;
     var all = document.body.querySelectorAll("*");
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
       if (el.childElementCount !== 0) continue;
       if ((el.textContent || "").trim().toLowerCase() !== target) continue;
-      if (el.closest("header, nav, footer, #" + MODAL_ID + ", #adminDrawer, #cartDrawerPanel")) continue;
-      if (!el.offsetParent) continue;
+      if (!visibleOutsideModal(el)) continue;
       return el;
     }
     return null;
@@ -2397,9 +2422,9 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
         return;
       }
       if (!storeCache) requestStore();
-      var name = findProductName(key);
-      if (!name) return;
-      var card = findCard(name);
+      var p = findProduct(key);
+      if (!p) return;
+      var card = findCardByPhoto(p) || findCardByName(p);
       if (!card) return;
       clearInterval(timer);
       card.click();
