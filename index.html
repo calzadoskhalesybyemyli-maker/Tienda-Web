@@ -2285,5 +2285,153 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
 <script>window.__KH_END=!0;
 </script>
 
+<!-- KHALESI · enlaces únicos por modelo (?producto=SKU) -->
+<script id="khalesi-deeplink">
+(function(){
+  "use strict";
+  if (window.__KH_DEEPLINK) return;
+  window.__KH_DEEPLINK = true;
+
+  var PARAM = "producto";
+  var MODAL_ID = "quickViewModal";
+  var PANEL_ID = "quickViewPanel";
+  var historyOk = true;
+  var suppressClose = false;
+  var lastOpen = false;
+
+  function $(id){ return document.getElementById(id); }
+
+  function slug(s){
+    return String(s || "").toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  }
+
+  function isVisible(el){
+    return !!el && getComputedStyle(el).display !== "none";
+  }
+
+  function getParam(){
+    try { return new URL(location.href).searchParams.get(PARAM) || ""; }
+    catch(e){ return ""; }
+  }
+
+  function setParamPush(val){
+    if (!historyOk) return;
+    try {
+      var u = new URL(location.href);
+      u.searchParams.set(PARAM, val);
+      history.pushState({ khProducto: val }, "", u.pathname + u.search + u.hash);
+    } catch(e){ historyOk = false; }
+  }
+
+  function skuFromModal(){
+    var p = $(PANEL_ID);
+    if (!p) return "";
+    var lines = String(p.innerText || "").split("\n");
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(/^\s*SKU:\s*(.+?)\s*$/i);
+      if (m) return m[1];
+    }
+    return "";
+  }
+
+  function getStore(){
+    try { if (window.KHALESI_PRELOADED_STORE) return window.KHALESI_PRELOADED_STORE; } catch(e){}
+    try { var t = $("calzado-store-data"); return t ? JSON.parse(t.textContent) : null; }
+    catch(e){ return null; }
+  }
+
+  function nameForKey(key){
+    var d = getStore();
+    var list = (d && Array.isArray(d.products)) ? d.products : [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p) continue;
+      if (String(p.sku || "").trim() === key || String(p.id || "") === key || slug(p.name) === key) {
+        return String(p.name || "");
+      }
+    }
+    return "";
+  }
+
+  function findCard(name){
+    var target = String(name).trim().toLowerCase();
+    var all = document.body.querySelectorAll("*");
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.childElementCount !== 0) continue;
+      if ((el.textContent || "").trim().toLowerCase() !== target) continue;
+      if (el.closest("header, nav, footer, #" + MODAL_ID + ", #adminDrawer, #cartDrawerPanel")) continue;
+      if (!el.offsetParent) continue;
+      return el;
+    }
+    return null;
+  }
+
+  function openFromUrl(key){
+    var started = Date.now();
+    var timer = setInterval(function(){
+      if (isVisible($(MODAL_ID)) || Date.now() - started > 20000) {
+        clearInterval(timer);
+        return;
+      }
+      var name = nameForKey(key);
+      if (!name) return;
+      var card = findCard(name);
+      if (!card) return;
+      clearInterval(timer);
+      card.click();
+    }, 400);
+  }
+
+  function onModalChange(){
+    var open = isVisible($(MODAL_ID));
+    if (open === lastOpen) return;
+    lastOpen = open;
+    if (open) {
+      setTimeout(function(){
+        var sku = skuFromModal();
+        if (sku && getParam() !== sku) setParamPush(sku);
+      }, 60);
+    } else {
+      if (suppressClose) { suppressClose = false; return; }
+      if (getParam() && historyOk) {
+        try { history.back(); } catch(e){}
+      }
+    }
+  }
+
+  window.addEventListener("popstate", function(){
+    var key = getParam();
+    if (!key) {
+      if (isVisible($(MODAL_ID))) {
+        var btn = document.querySelector("#" + PANEL_ID + " button[onclick*='closeQuickView']");
+        if (btn) {
+          suppressClose = true;
+          btn.click();
+          setTimeout(function(){ suppressClose = false; }, 300);
+        }
+      }
+    } else if (!isVisible($(MODAL_ID))) {
+      openFromUrl(key);
+    }
+  });
+
+  var modal = $(MODAL_ID);
+  if (modal) {
+    lastOpen = isVisible(modal);
+    new MutationObserver(onModalChange).observe(modal, { attributes: true, attributeFilter: ["style", "class"] });
+  }
+
+  var initial = getParam();
+  if (initial) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", function(){ openFromUrl(initial); });
+    } else {
+      openFromUrl(initial);
+    }
+  }
+})();
+</script>
 </body>
 </html>
