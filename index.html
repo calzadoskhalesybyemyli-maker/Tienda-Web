@@ -2298,6 +2298,8 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
   var historyOk = true;
   var suppressClose = false;
   var lastOpen = false;
+  var storeCache = null;
+  var storeRequested = false;
 
   function $(id){ return document.getElementById(id); }
 
@@ -2335,20 +2337,39 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
     return "";
   }
 
-  function getStore(){
+  function getPreloadedStore(){
     try { if (window.KHALESI_PRELOADED_STORE) return window.KHALESI_PRELOADED_STORE; } catch(e){}
     try { var t = $("calzado-store-data"); return t ? JSON.parse(t.textContent) : null; }
     catch(e){ return null; }
   }
 
-  function nameForKey(key){
-    var d = getStore();
-    var list = (d && Array.isArray(d.products)) ? d.products : [];
-    for (var i = 0; i < list.length; i++) {
-      var p = list[i];
-      if (!p) continue;
-      if (String(p.sku || "").trim() === key || String(p.id || "") === key || slug(p.name) === key) {
-        return String(p.name || "");
+  // Pide los datos de la tienda al servidor (igual que hace la propia tienda).
+  // Así funciona también en incógnito o cuando no hay caché.
+  function requestStore(){
+    if (storeRequested) return;
+    var run = window.google && window.google.script && window.google.script.run;
+    if (!run) return;
+    storeRequested = true;
+    try {
+      run.withSuccessHandler(function(d){
+          storeCache = d || {};
+          storeRequested = false;
+        })
+        .withFailureHandler(function(){ storeRequested = false; })
+        .loadStoreData();
+    } catch(e){ storeRequested = false; }
+  }
+
+  function findProductName(key){
+    var sources = [storeCache, getPreloadedStore()];
+    for (var s = 0; s < sources.length; s++) {
+      var list = (sources[s] && Array.isArray(sources[s].products)) ? sources[s].products : [];
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i];
+        if (!p) continue;
+        if (String(p.sku || "").trim() === key || String(p.id || "") === key || slug(p.name) === key) {
+          return String(p.name || "");
+        }
       }
     }
     return "";
@@ -2371,11 +2392,12 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
   function openFromUrl(key){
     var started = Date.now();
     var timer = setInterval(function(){
-      if (isVisible($(MODAL_ID)) || Date.now() - started > 20000) {
+      if (isVisible($(MODAL_ID)) || Date.now() - started > 30000) {
         clearInterval(timer);
         return;
       }
-      var name = nameForKey(key);
+      if (!storeCache) requestStore();
+      var name = findProductName(key);
       if (!name) return;
       var card = findCard(name);
       if (!card) return;
