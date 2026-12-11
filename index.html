@@ -2285,7 +2285,7 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
 <script>window.__KH_END=!0;
 </script>
 
-<!-- KHALESI · enlaces únicos por modelo (?producto=SKU) -->
+<!-- KHALESI · enlace único por modelo (?producto=SKU) -->
 <script id="khalesi-deeplink">
 (function(){
   "use strict";
@@ -2295,11 +2295,13 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
   var PARAM = "producto";
   var MODAL_ID = "quickViewModal";
   var PANEL_ID = "quickViewPanel";
+  var POPUP_ID = "storePopupOverlay";
   var historyOk = true;
-  var suppressClose = false;
   var lastOpen = false;
-  var storeCache = null;
-  var storeRequested = false;
+  var linkDone = false;
+  var readyAt = 0;
+  var sawPopup = false;
+  var syncTimer = null;
 
   function $(id){ return document.getElementById(id); }
 
@@ -2312,17 +2314,18 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
     return !!el && getComputedStyle(el).display !== "none";
   }
 
-  function getParam(){
+  function getKey(){
     try { return new URL(location.href).searchParams.get(PARAM) || ""; }
     catch(e){ return ""; }
   }
 
-  function setParamPush(val){
+  // Cambia la URL sin crear entradas nuevas en el historial.
+  function setKey(val){
     if (!historyOk) return;
     try {
       var u = new URL(location.href);
-      u.searchParams.set(PARAM, val);
-      history.pushState({ khProducto: val }, "", u.pathname + u.search + u.hash);
+      if (val) u.searchParams.set(PARAM, val); else u.searchParams.delete(PARAM);
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
     } catch(e){ historyOk = false; }
   }
 
@@ -2337,145 +2340,85 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
     return "";
   }
 
-  function getPreloadedStore(){
-    try { if (window.KHALESI_PRELOADED_STORE) return window.KHALESI_PRELOADED_STORE; } catch(e){}
-    try { var t = $("calzado-store-data"); return t ? JSON.parse(t.textContent) : null; }
-    catch(e){ return null; }
-  }
-
-  // Pide los datos de la tienda al servidor (igual que hace la propia tienda).
-  function requestStore(){
-    if (storeRequested) return;
-    var run = window.google && window.google.script && window.google.script.run;
-    if (!run) return;
-    storeRequested = true;
-    try {
-      run.withSuccessHandler(function(d){
-          storeCache = d || {};
-          storeRequested = false;
-        })
-        .withFailureHandler(function(){ storeRequested = false; })
-        .loadStoreData();
-    } catch(e){ storeRequested = false; }
+  function storeReady(){
+    try { return !!(storeData && Array.isArray(storeData.products)); }
+    catch(e){ return false; }
   }
 
   function findProduct(key){
-    var sources = [storeCache, getPreloadedStore()];
-    for (var s = 0; s < sources.length; s++) {
-      var list = (sources[s] && Array.isArray(sources[s].products)) ? sources[s].products : [];
-      for (var i = 0; i < list.length; i++) {
-        var p = list[i];
-        if (!p) continue;
-        if (String(p.sku || "").trim() === key || String(p.id || "") === key || slug(p.name) === key) {
-          return p;
-        }
+    var list = storeData.products;
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p || p.hidden === true) continue;
+      if (String(p.sku || "").trim() === key || String(p.id || "") === key || slug(p.name) === key) {
+        return p;
       }
     }
     return null;
   }
 
-  // Identificador de la foto del producto (lo que aparece en la URL de la imagen).
-  function photoIdOf(p){
-    var url = String(p.imageUrl || (p.images && p.images[0] && p.images[0].url) || "");
-    var m = url.match(/\/d\/([A-Za-z0-9_-]+)/) || url.match(/[?&]id=([A-Za-z0-9_-]+)/);
-    return m ? m[1] : "";
+  function popupVisible(){
+    return isVisible($(POPUP_ID));
   }
 
-  function visibleOutsideModal(el){
-    if (!el.offsetParent) return false;
-    if (el.closest("#" + MODAL_ID + ", #adminDrawer, #cartDrawerPanel, header, nav, footer")) return false;
-    return true;
-  }
-
-  // Busca la foto de la tarjeta del producto. Es más seguro que buscar el nombre.
-  function findCardByPhoto(p){
-    var id = photoIdOf(p);
-    if (!id) return null;
-    var imgs = document.images;
-    for (var i = 0; i < imgs.length; i++) {
-      var img = imgs[i];
-      if (img.src && img.src.indexOf(id) > -1 && visibleOutsideModal(img)) return img;
-    }
-    return null;
-  }
-
-  // Respaldo: busca el nombre exacto como texto de una tarjeta.
-  function findCardByName(p){
-    var target = String(p.name || "").trim().toLowerCase();
-    if (!target) return null;
-    var all = document.body.querySelectorAll("*");
-    for (var i = 0; i < all.length; i++) {
-      var el = all[i];
-      if (el.childElementCount !== 0) continue;
-      if ((el.textContent || "").trim().toLowerCase() !== target) continue;
-      if (!visibleOutsideModal(el)) continue;
-      return el;
-    }
-    return null;
-  }
-
-  function openFromUrl(key){
-    var started = Date.now();
+  // Abre el modelo con la misma función de la tienda, después del pop-up.
+  function runLink(key){
     var timer = setInterval(function(){
-      if (isVisible($(MODAL_ID)) || Date.now() - started > 30000) {
-        clearInterval(timer);
-        return;
-      }
-      if (!storeCache) requestStore();
+      if (linkDone) { clearInterval(timer); return; }
+      if (isVisible($(MODAL_ID))) { linkDone = true; clearInterval(timer); return; }
+      if (!storeReady() || typeof openQuickViewModal !== "function") return;
+      if (!readyAt) readyAt = Date.now();
+
       var p = findProduct(key);
-      if (!p) return;
-      var card = findCardByPhoto(p) || findCardByName(p);
-      if (!card) return;
+      if (!p) { linkDone = true; clearInterval(timer); return; }
+
+      if (popupVisible()) { sawPopup = true; return; }
+      if (!sawPopup && Date.now() - readyAt < 1500) return;
+
+      linkDone = true;
       clearInterval(timer);
-      card.click();
-    }, 400);
-  }
-
-  function onModalChange(){
-    var open = isVisible($(MODAL_ID));
-    if (open === lastOpen) return;
-    lastOpen = open;
-    if (open) {
       setTimeout(function(){
-        var sku = skuFromModal();
-        if (sku && getParam() !== sku) setParamPush(sku);
-      }, 60);
-    } else {
-      if (suppressClose) { suppressClose = false; return; }
-      if (getParam() && historyOk) {
-        try { history.back(); } catch(e){}
-      }
+        try { openQuickViewModal(String(p.id)); }
+        catch(e){ console.warn("Enlace de producto:", e); }
+      }, sawPopup ? 300 : 0);
+    }, 300);
+  }
+
+  function syncModal(){
+    var open = isVisible($(MODAL_ID));
+    if (open) {
+      lastOpen = true;
+      var sku = skuFromModal();
+      if (getKey() !== sku) setKey(sku);
+    } else if (lastOpen) {
+      lastOpen = false;
+      setKey("");
     }
   }
 
-  window.addEventListener("popstate", function(){
-    var key = getParam();
-    if (!key) {
-      if (isVisible($(MODAL_ID))) {
-        var btn = document.querySelector("#" + PANEL_ID + " button[onclick*='closeQuickView']");
-        if (btn) {
-          suppressClose = true;
-          btn.click();
-          setTimeout(function(){ suppressClose = false; }, 300);
-        }
-      }
-    } else if (!isVisible($(MODAL_ID))) {
-      openFromUrl(key);
-    }
-  });
+  function scheduleSync(){
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncModal, 80);
+  }
 
   var modal = $(MODAL_ID);
   if (modal) {
     lastOpen = isVisible(modal);
-    new MutationObserver(onModalChange).observe(modal, { attributes: true, attributeFilter: ["style", "class"] });
+    new MutationObserver(scheduleSync).observe(modal, {
+      attributes: true,
+      attributeFilter: ["style", "class"],
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
   }
 
-  var initial = getParam();
-  if (initial) {
+  var key = getKey();
+  if (key) {
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", function(){ openFromUrl(initial); });
+      document.addEventListener("DOMContentLoaded", function(){ runLink(key); });
     } else {
-      openFromUrl(initial);
+      runLink(key);
     }
   }
 })();
