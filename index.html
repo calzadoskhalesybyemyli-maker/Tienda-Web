@@ -549,6 +549,9 @@ Aplicar
 <button onclick="switchAdminTab('coupons')" id="tabBtn-coupons" class="admin-nav-btn" data-g="ventas" data-kw="cupones codigo descuento promociones combos ofertas">
 <span class="admin-nav-icon"><i class="fa-solid fa-ticket"></i></span><span>Cupones y promociones</span>
 </button>
+<button onclick="switchAdminTab('mayoristas')" id="tabBtn-mayoristas" class="admin-nav-btn" data-g="ventas" data-kw="mayoristas docena seriado precio por mayor">
+<span class="admin-nav-icon"><i class="fa-solid fa-people-carry-box"></i></span><span>Mayoristas</span>
+</button>
 <button onclick="switchAdminTab('popup')" id="tabBtn-popup" class="admin-nav-btn" data-g="ventas" data-kw="popup pop-up anuncio emergente mensaje ventana">
 <span class="admin-nav-icon"><i class="fa-solid fa-window-restore"></i></span><span>Pop-up promocional</span>
 </button>
@@ -1497,6 +1500,11 @@ class="w-full pl-8 pr-3 py-2.5 bg-white border border-slate-300 rounded-xl text-
 <i class="fa-solid fa-floppy-disk mr-1"></i> Guardar Iconos Flotantes
 </button>
 </div>
+<div id="adminTab-mayoristas" class="hidden space-y-4" style="display: none;">
+<h3 class="text-xs font-extrabold text-[#4d9296] uppercase tracking-wider">Mayoristas</h3>
+<div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start"><div id="mayoristaAdminForm" class="space-y-4 min-w-0"><p class="text-xs text-slate-400">Cargando configuración mayorista...</p></div><div class="xl:sticky xl:top-2"><div id="mayoristaPreview"></div></div></div>
+</div>
+
 <div id="adminTab-popup" class="hidden space-y-4" style="display: none;">
 <h3 class="text-xs font-extrabold text-[#4d9296] uppercase tracking-wider">Pop-up Promocional</h3>
 <div class="flex gap-2">
@@ -8164,6 +8172,410 @@ ZW50TG9hZGVkIixmdW5jdGlvbigpe2FwcGx5Q2xpZW50TW9kZSgpfSk7Cg==
       runLink(key);
     }
   }
+})();
+</script>
+<script id="mayoristas-admin-module">
+(function () {
+  "use strict";
+
+  var MY_DRAFT = null;
+  var MY_DIRTY = false;
+
+  function myClone(o) { return JSON.parse(JSON.stringify(o)); }
+  function myEsc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+  function isHex(c) { return /^#[0-9a-f]{3,8}$/i.test(String(c || '')); }
+  function money(n) { return 'S/ ' + (Number(n) || 0).toFixed(2); }
+  function radiusOf(r) { return { none: '0', md: '8px', lg: '12px', xl: '16px', '2xl': '24px' }[r] || '16px'; }
+
+  function myDefault() {
+    return {
+      enabled: true,
+      tema: { bgColor: '#f8fafc', cardColor: '#ffffff', textColor: '#1e293b', titleColor: '#111827',
+              accentColor: '#d4a72c', priceColor: '#111827', buttonColor: '#d4a72c',
+              buttonTextColor: '#1f2937', titleFont: 'Outfit', bodyFont: 'Inter', radius: 'xl' },
+      banner: { imageUrl: '', mobileImageUrl: '', overlayOpacity: 40, titulo: 'Precios mayoristas',
+                subtitulo: 'Calzado por docena y por seriado', boton: 'Armar mi pedido', align: 'left', height: 380 },
+      textos: { etiqueta: 'PARA CLIENTES MAYORISTAS',
+                bienvenida: 'Bienvenido. Elige tus modelos, arma tu pedido y envíalo por WhatsApp.',
+                instruccionesDocena: 'Desde 12 pares de tallas 21 a 36, cada par pasa al precio de docena.',
+                instruccionesSeriado: 'Elige un modelo y el tramo de tallas. Cada seriado se cobra por par.',
+                avisoPrecio: 'Precios en soles, incluyen IGV.', tituloResumen: 'Tu pedido',
+                botonEnviar: 'Enviar pedido por WhatsApp', mensajeWA: 'Hola, quiero enviar este pedido mayorista:',
+                pie: 'Consultas: escríbenos por WhatsApp.' },
+      docena: { minPares: 12, precio: 35, tallaMin: 21, tallaMax: 36, etiqueta: 'Precio por docena' },
+      seriados: [
+        { desde: 21, hasta: 26, precioPar: 30 },
+        { desde: 27, hasta: 32, precioPar: 32 },
+        { desde: 33, hasta: 36, precioPar: 33 }
+      ],
+      secciones: { banner: true, docena: true, seriados: true, sueltos: true, resumen: true, contacto: true, pie: true },
+      contacto: { whatsapp: '', email: '' },
+      registro: { pedirEmpresa: true, pedirRuc: false, pedirCiudad: true }
+    };
+  }
+
+  function myGet(path) {
+    return path.split('.').reduce(function (o, k) { return o ? o[k] : undefined; }, MY_DRAFT);
+  }
+  function mySet(path, val) {
+    var keys = path.split('.'), o = MY_DRAFT;
+    for (var i = 0; i < keys.length - 1; i++) { if (!o[keys[i]]) o[keys[i]] = {}; o = o[keys[i]]; }
+    o[keys[keys.length - 1]] = val;
+  }
+
+  /* ---------- Campos del formulario ---------- */
+  function fText(path, label, maxLen) {
+    return '<div><label class="block text-[10px] font-bold text-slate-600 mb-1">' + label + '</label>' +
+      '<input type="text" data-my="' + path + '" maxlength="' + (maxLen || 200) + '" value="' + myEsc(myGet(path) || '') + '" ' +
+      'class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#4d9296]"></div>';
+  }
+  function fArea(path, label, maxLen) {
+    return '<div><label class="block text-[10px] font-bold text-slate-600 mb-1">' + label + '</label>' +
+      '<textarea rows="2" data-my="' + path + '" maxlength="' + (maxLen || 400) + '" ' +
+      'class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#4d9296]">' + myEsc(myGet(path) || '') + '</textarea></div>';
+  }
+  function fColor(path, label) {
+    var v = myGet(path) || '#ffffff';
+    return '<div class="flex items-center gap-2"><input type="color" data-my="' + path + '" value="' + myEsc(v) + '" ' +
+      'class="w-10 h-10 rounded-xl border border-slate-300 p-0.5 bg-white cursor-pointer"><span class="text-[11px] font-semibold text-slate-600">' + label + '</span></div>';
+  }
+  function fNum(path, label, min, max) {
+    return '<div><label class="block text-[10px] font-bold text-slate-600 mb-1">' + label + '</label>' +
+      '<input type="number" data-my="' + path + '" data-mytype="num" min="' + min + '" max="' + max + '" value="' + myEsc(myGet(path)) + '" ' +
+      'class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#4d9296]"></div>';
+  }
+  function fCheck(path, label) {
+    return '<label class="flex items-center gap-2 text-xs font-semibold text-slate-700">' +
+      '<input type="checkbox" data-my="' + path + '" data-mytype="bool"' + (myGet(path) ? ' checked' : '') + '> ' + label + '</label>';
+  }
+  function fSelect(path, label, options) {
+    var cur = myGet(path);
+    return '<div><label class="block text-[10px] font-bold text-slate-600 mb-1">' + label + '</label>' +
+      '<select data-my="' + path + '" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs">' +
+      options.map(function (o) { return '<option value="' + o[0] + '"' + (String(cur) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+      '</select></div>';
+  }
+  function fImage(path, label) {
+    var v = myGet(path) || '';
+    return '<div class="space-y-1.5"><label class="block text-[10px] font-bold text-slate-600">' + label + '</label>' +
+      '<div class="flex items-center gap-2">' +
+      '<div class="w-14 h-10 rounded-lg border border-slate-200 bg-slate-100 overflow-hidden flex items-center justify-center text-slate-300">' +
+      (v ? '<img src="' + myEsc(v) + '" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display=\'none\'">' : '<i class="fa-regular fa-image"></i>') +
+      '</div>' +
+      '<label class="flex-1 min-w-0 text-center cursor-pointer bg-teal-100 hover:bg-teal-200 text-teal-800 font-bold text-[11px] px-3 py-2.5 rounded-xl">' +
+      '<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" data-my-upload="' + path + '">' +
+      '<i class="fa-solid fa-upload mr-1"></i> Subir imagen</label></div>' +
+      '<input type="text" data-my="' + path + '" value="' + myEsc(v) + '" placeholder="...o pega la URL de una imagen" ' +
+      'class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-[11px]"></div>';
+  }
+  function fSeriado(idx) {
+    return '<div class="grid grid-cols-3 gap-2 items-end bg-white border border-slate-200 rounded-xl p-2.5">' +
+      fNum('seriados.' + idx + '.desde', 'Talla desde', 15, 45) +
+      fNum('seriados.' + idx + '.hasta', 'Talla hasta', 15, 45) +
+      '<div class="flex items-end gap-1">' + fNum('seriados.' + idx + '.precioPar', 'S/ por par', 0, 500) +
+      '<button type="button" data-my-act="del-seriado" data-i="' + idx + '" title="Quitar tramo" ' +
+      'class="w-9 h-9 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs"><i class="fa-solid fa-trash"></i></button></div></div>';
+  }
+  function sec(title, open, body) {
+    return '<details ' + (open ? 'open ' : '') + 'class="bg-white border border-slate-200 rounded-2xl"><summary class="cursor-pointer text-[12px] font-extrabold text-slate-700 px-4 py-3">' + title + '</summary><div class="px-4 pb-4 space-y-3">' + body + '</div></details>';
+  }
+
+  /* ---------- Formulario ---------- */
+  function myRender() {
+    var box = document.getElementById('mayoristaAdminForm');
+    if (!box || !MY_DRAFT) return;
+
+    var top = '<div class="sticky top-0 z-10 bg-[#f6f8f8] py-2 flex items-center justify-between gap-2 border-b border-slate-200">' +
+      '<span id="myDirtyLabel" class="text-[11px] font-semibold text-amber-600' + (MY_DIRTY ? '' : ' hidden') + '"><i class="fa-solid fa-circle-exclamation mr-1"></i>Cambios sin guardar</span>' +
+      '<button type="button" data-my-act="save" class="ml-auto px-5 py-2.5 rounded-xl bg-[#4d9296] hover:bg-teal-900 text-white text-xs font-bold"><i class="fa-solid fa-floppy-disk mr-1"></i>Guardar Mayoristas</button></div>';
+
+    var html = top;
+    html += '<div class="bg-white border border-slate-200 rounded-2xl p-3">' + fCheck('enabled', '<b>Activar la landing mayorista</b> (?view=clientesmayoristas)') + '</div>';
+
+    html += sec('A · Colores y tipografía', true,
+      '<div class="grid grid-cols-2 gap-3">' +
+      fColor('tema.bgColor', 'Fondo') + fColor('tema.cardColor', 'Tarjetas') +
+      fColor('tema.titleColor', 'Títulos') + fColor('tema.textColor', 'Texto') +
+      fColor('tema.accentColor', 'Acento') + fColor('tema.priceColor', 'Precio') +
+      fColor('tema.buttonColor', 'Botón') + fColor('tema.buttonTextColor', 'Texto del botón') +
+      '</div>' +
+      '<div class="grid grid-cols-2 gap-3">' +
+      fSelect('tema.titleFont', 'Tipografía de títulos', [['Outfit','Outfit'],['Inter','Inter'],['Fraunces','Fraunces'],['Poppins','Poppins'],['Montserrat','Montserrat'],['Playfair Display','Playfair Display']]) +
+      fSelect('tema.bodyFont', 'Tipografía del texto', [['Inter','Inter'],['Outfit','Outfit'],['Poppins','Poppins'],['Nunito','Nunito'],['DM Sans','DM Sans']]) +
+      fSelect('tema.radius', 'Bordes', [['none','Rectos'],['md','Suaves'],['lg','Medios'],['xl','Redondeados'],['2xl','Muy redondeados']]) +
+      '</div>');
+
+    html += sec('B · Banner superior', false,
+      fCheck('secciones.banner', 'Mostrar banner') +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + fImage('banner.imageUrl', 'Imagen escritorio') + fImage('banner.mobileImageUrl', 'Imagen móvil (opcional)') + '</div>' +
+      fText('banner.titulo', 'Título', 120) + fText('banner.subtitulo', 'Subtítulo', 200) + fText('banner.boton', 'Texto del botón', 60) +
+      '<div class="grid grid-cols-3 gap-3">' + fNum('banner.height', 'Alto (px)', 200, 700) + fNum('banner.overlayOpacity', 'Oscurecer (0-90)', 0, 90) +
+      fSelect('banner.align', 'Alineación', [['left','Izquierda'],['center','Centro'],['right','Derecha']]) + '</div>');
+
+    html += sec('C · Textos de la página', false,
+      fText('textos.etiqueta', 'Etiqueta superior', 60) +
+      fArea('textos.bienvenida', 'Mensaje de bienvenida', 300) +
+      fArea('textos.instruccionesDocena', 'Instrucciones de docena', 300) +
+      fArea('textos.instruccionesSeriado', 'Instrucciones de seriado', 300) +
+      fText('textos.avisoPrecio', 'Aviso de precio', 120) +
+      fText('textos.tituloResumen', 'Título del carrito', 60) +
+      fText('textos.botonEnviar', 'Texto del botón de enviar', 60) +
+      fArea('textos.mensajeWA', 'Encabezado del mensaje de WhatsApp', 300) +
+      fText('textos.pie', 'Texto del pie de página', 160));
+
+    html += sec('D · Precio por docena', true,
+      fCheck('secciones.docena', 'Mostrar modalidad docena') +
+      '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">' +
+      fNum('docena.minPares', 'Mínimo de pares', 1, 200) + fNum('docena.precio', 'Precio por par (S/)', 0, 500) +
+      fNum('docena.tallaMin', 'Talla mínima', 15, 45) + fNum('docena.tallaMax', 'Talla máxima', 15, 45) + '</div>' +
+      fText('docena.etiqueta', 'Etiqueta', 80) +
+      '<p class="text-[10px] text-slate-400">Si los pares sueltos de este rango de tallas llegan al mínimo, todos pasan a este precio.</p>');
+
+    var sers = MY_DRAFT.seriados.map(function (s, i) { return fSeriado(i); }).join('');
+    html += sec('E · Tramos de seriados', true,
+      fCheck('secciones.seriados', 'Mostrar modalidad seriado') +
+      '<div class="space-y-2">' + (sers || '<p class="text-[11px] text-slate-400">Sin tramos. Agrega uno.</p>') + '</div>' +
+      '<button type="button" data-my-act="add-seriado" class="px-3 py-2 rounded-xl bg-teal-100 hover:bg-teal-200 text-teal-800 text-[11px] font-bold"><i class="fa-solid fa-plus mr-1"></i> Agregar tramo</button>');
+
+    html += sec('F · Secciones visibles', false,
+      '<div class="grid grid-cols-2 gap-2">' + fCheck('secciones.sueltos', 'Pares sueltos') + fCheck('secciones.resumen', 'Carrito / resumen') +
+      fCheck('secciones.contacto', 'Contacto') + fCheck('secciones.pie', 'Pie de página') + '</div>');
+
+    html += sec('G · Contacto y registro', false,
+      fText('contacto.whatsapp', 'WhatsApp (ej. 51940668667)', 30) + fText('contacto.email', 'Correo de contacto', 120) +
+      '<div class="grid grid-cols-3 gap-2">' + fCheck('registro.pedirEmpresa', 'Pedir empresa') + fCheck('registro.pedirRuc', 'Pedir RUC') + fCheck('registro.pedirCiudad', 'Pedir ciudad') + '</div>');
+
+    box.innerHTML = html;
+    myRenderPreview();
+  }
+
+  /* ---------- Vista previa en vivo ---------- */
+  function myPreviewHtml() {
+    var t = MY_DRAFT.tema, b = MY_DRAFT.banner, tx = MY_DRAFT.textos, dz = MY_DRAFT.docena, sc = MY_DRAFT.secciones;
+    var radius = radiusOf(t.radius);
+    var products = (typeof storeData !== 'undefined' && storeData && Array.isArray(storeData.products)) ? storeData.products.filter(function (p) { return p && !p.hidden; }) : [];
+    var sample = products.slice(0, 2);
+    var out = '<div style="background:' + t.bgColor + ';color:' + t.textColor + ';font-family:' + t.bodyFont + ',system-ui,sans-serif;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0">';
+
+    out += '<div style="font-size:10px;font-weight:800;color:#64748b;padding:8px 12px;background:#fff;border-bottom:1px solid #e2e8f0">VISTA PREVIA · así lo verá tu cliente</div>';
+
+    if (sc.banner) {
+      var bg = b.imageUrl ? "background-image:url('" + myEsc(b.imageUrl) + "');background-size:cover;background-position:center" : 'background:' + t.titleColor;
+      out += '<div style="position:relative;height:' + Math.min(b.height, 260) + 'px;' + bg + ';display:flex;align-items:center;padding:0 18px;color:#fff;text-align:' + b.align + '">' +
+        '<div style="position:absolute;inset:0;background:#000;opacity:' + (b.overlayOpacity / 100) + '"></div>' +
+        '<div style="position:relative;max-width:100%">' +
+        '<span style="display:inline-block;font-size:9px;font-weight:800;letter-spacing:.06em;background:rgba(255,255,255,.2);padding:3px 8px;border-radius:999px;margin-bottom:6px">' + myEsc(tx.etiqueta) + '</span>' +
+        '<div style="font-size:20px;font-weight:800;line-height:1.1;font-family:' + t.titleFont + ',sans-serif">' + myEsc(b.titulo) + '</div>' +
+        '<div style="font-size:12px;opacity:.92;margin-top:4px">' + myEsc(b.subtitulo) + '</div></div></div>';
+    }
+
+    out += '<div style="padding:12px">';
+    out += '<div style="background:' + t.cardColor + ';border-radius:' + radius + ';padding:10px 12px;font-size:11px;margin-bottom:10px">' + myEsc(tx.bienvenida) + '</div>';
+
+    if (sc.sueltos) {
+      out += '<div style="font-size:12px;font-weight:800;color:' + t.titleColor + ';margin:4px 0 6px;font-family:' + t.titleFont + ',sans-serif">Pares sueltos</div>';
+      var cards = sample.length ? sample : [{ name: 'Modelo ejemplo', colors: ['#111827', 'Rojo'], presentations: [{ size: 21, price: 50 }], images: [] }];
+      out += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + cards.map(function (p) {
+        var img = (p.imageUrl) || (p.images && p.images[0]) || '';
+        var price = p.presentations && p.presentations.length ? Math.min.apply(null, p.presentations.map(function (x) { return Number(x.price) || 0; })) : 0;
+        var sw = (p.colors || []).slice(0, 4).map(function (c) {
+          return isHex(c) ? '<span style="display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #cbd5e1;background:' + myEsc(c) + '"></span>'
+                           : '<span style="font-size:8px;font-weight:700;border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:1px 5px">' + myEsc(c) + '</span>';
+        }).join(' ');
+        return '<div style="background:' + t.cardColor + ';border-radius:' + radius + ';padding:6px;box-shadow:0 1px 3px rgba(0,0,0,.08)">' +
+          '<div style="width:100%;aspect-ratio:1/1;border-radius:10px;background:#f1f5f9;overflow:hidden">' + (img ? '<img src="' + myEsc(img) + '" style="width:100%;height:100%;object-fit:cover">' : '') + '</div>' +
+          '<div style="display:flex;gap:4px;margin:6px 0;flex-wrap:wrap">' + sw + '</div>' +
+          '<div style="font-size:11px;font-weight:800;color:' + t.titleColor + '">' + myEsc(p.name || '') + '</div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">' +
+          '<span style="font-size:12px;font-weight:800;color:' + t.priceColor + '">' + money(price) + '</span>' +
+          '<span style="background:' + t.buttonColor + ';color:' + t.buttonTextColor + ';font-size:10px;font-weight:800;padding:5px 9px;border-radius:8px">Carrito</span></div></div>';
+      }).join('') + '</div>';
+    }
+
+    if (sc.seriados && MY_DRAFT.seriados.length) {
+      var s0 = MY_DRAFT.seriados[0];
+      out += '<div style="background:' + t.cardColor + ';border-radius:' + radius + ';padding:10px;margin-top:10px;font-size:11px">' +
+        '<div style="font-weight:800;color:' + t.titleColor + '">Pedido por seriado</div>' +
+        '<div style="color:#64748b;margin-top:2px">' + myEsc(tx.instruccionesSeriado) + '</div>' +
+        '<div style="margin-top:6px;font-weight:700">Tallas ' + s0.desde + '-' + s0.hasta + ' · ' + money(s0.precioPar) + ' por par</div></div>';
+    }
+
+    if (sc.resumen) {
+      var qty = Math.max(1, dz.minPares), pU = (sample[0] && sample[0].presentations && sample[0].presentations[0]) ? Number(sample[0].presentations[0].price) || 50 : 50;
+      var regular = qty * pU, docena = qty * dz.precio, desc = Math.max(0, regular - docena);
+      out += '<div style="background:' + t.cardColor + ';border-radius:' + radius + ';padding:10px 12px;margin-top:10px;font-size:11px">' +
+        '<div style="font-weight:800;font-size:12px;color:' + t.titleColor + ';margin-bottom:4px">' + myEsc(tx.tituloResumen) + ' <span style="font-size:9px;color:#94a3b8">(ejemplo con ' + qty + ' pares)</span></div>' +
+        '<div style="display:flex;justify-content:space-between;padding:2px 0"><span>Total regular</span><span>' + money(regular) + '</span></div>' +
+        '<div style="display:flex;justify-content:space-between;padding:2px 0;color:#16a34a;font-weight:700"><span>Descuento por docena</span><span>- ' + money(desc) + '</span></div>' +
+        '<div style="display:flex;justify-content:space-between;padding:6px 0 0;margin-top:4px;border-top:1px solid #e2e8f0;font-size:14px;font-weight:800;color:' + t.priceColor + '"><span>Total a pagar</span><span>' + money(docena) + '</span></div>' +
+        '<div style="margin-top:8px;background:' + t.buttonColor + ';color:' + t.buttonTextColor + ';text-align:center;font-weight:800;font-size:11px;padding:8px;border-radius:10px">' + myEsc(tx.botonEnviar) + '</div></div>';
+    }
+
+    if (sc.pie && tx.pie) out += '<div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:10px">' + myEsc(tx.pie) + '</div>';
+    out += '</div></div>';
+    return out;
+  }
+
+  function myRenderPreview() {
+    var box = document.getElementById('mayoristaPreview');
+    if (!box || !MY_DRAFT) return;
+    box.innerHTML = myPreviewHtml();
+  }
+
+  function myMarkDirty() {
+    MY_DIRTY = true;
+    var l = document.getElementById('myDirtyLabel');
+    if (l) l.classList.remove('hidden');
+  }
+
+  function myOnInput(e) {
+    var el = e.target;
+    if (!el || !MY_DRAFT || !el.getAttribute) return;
+    var up = el.getAttribute('data-my-upload');
+    if (up) { if (e.type === 'change') myUpload(up, el); return; }
+    var path = el.getAttribute('data-my');
+    if (!path) return;
+    var val;
+    var type = el.getAttribute('data-mytype');
+    if (type === 'bool') val = el.checked;
+    else if (type === 'num') val = (el.value === '' ? 0 : Number(el.value));
+    else val = el.value;
+    mySet(path, val);
+    myMarkDirty();
+    myRenderPreview();
+  }
+
+  function myOnClick(e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-my-act]') : null;
+    if (!t || !MY_DRAFT) return;
+    var act = t.getAttribute('data-my-act');
+    if (act === 'add-seriado') {
+      MY_DRAFT.seriados.push({ desde: 0, hasta: 0, precioPar: 0 });
+      myRender(); myMarkDirty();
+    } else if (act === 'del-seriado') {
+      MY_DRAFT.seriados.splice(Number(t.getAttribute('data-i')), 1);
+      myRender(); myMarkDirty();
+    } else if (act === 'save') {
+      mySave();
+    }
+  }
+
+  function myUpload(path, input) {
+    var file = input && input.files && input.files[0];
+    if (!file) return;
+    if (typeof lpPrepareImage !== 'function' || !(window.google && google.script && google.script.run)) {
+      showToast('La subida de imágenes solo funciona desde Google Apps Script.', 'error');
+      return;
+    }
+    lpPrepareImage(file, function (dataUrl, name) {
+      if (!dataUrl) return;
+      google.script.run.withSuccessHandler(function (url) {
+        mySet(path, String(url || ''));
+        myRender();
+        myMarkDirty();
+        showToast('Imagen subida. Recuerda guardar Mayoristas.', 'success');
+      }).withFailureHandler(function (err) {
+        showToast('Error al subir la imagen: ' + (err && err.message || ''), 'error');
+      }).uploadImage(dataUrl, 'mayorista-' + (name || file.name), window.adminToken, 'asset');
+    });
+  }
+
+  function mySave() {
+    if (!MY_DRAFT) return;
+    if (!window.adminToken) { showToast('Vuelve a iniciar sesión en el panel para guardar.', 'error'); return; }
+    showToast('Guardando Mayoristas...', 'info');
+    google.script.run.withSuccessHandler(function () {
+      MY_DIRTY = false;
+      var l = document.getElementById('myDirtyLabel');
+      if (l) l.classList.add('hidden');
+      // Actualiza la copia que usa el panel, para que otros guardados no borren esta sección
+      if (typeof storeData !== 'undefined' && storeData) storeData.mayorista = myClone(MY_DRAFT);
+      showToast('Mayoristas guardado correctamente.', 'success');
+      myLoad(); // muestra lo que quedó guardado realmente en el servidor
+    }).withFailureHandler(function (err) {
+      showToast('No se pudo guardar Mayoristas: ' + (err && err.message || err), 'error');
+    }).saveMayoristaConfig(myClone(MY_DRAFT), window.adminToken);
+  }
+
+  function myLoad() {
+    var box = document.getElementById('mayoristaAdminForm');
+    if (box) box.innerHTML = '<p class="text-xs text-slate-400">Cargando configuración mayorista...</p>';
+    if (!(window.google && google.script && google.script.run) || !window.adminToken) {
+      MY_DRAFT = myDefault(); myRender(); return;
+    }
+    google.script.run.withSuccessHandler(function (cfg) {
+      MY_DRAFT = cfg || myDefault();
+      MY_DIRTY = false;
+      myRender();
+    }).withFailureHandler(function (err) {
+      MY_DRAFT = myDefault();
+      myRender();
+      showToast('No se pudo cargar Mayoristas: ' + (err && err.message || ''), 'error');
+    }).getMayoristaConfigForAdmin(window.adminToken);
+  }
+
+  var bound = false;
+  function myBind() {
+    var box = document.getElementById('mayoristaAdminForm');
+    if (!box || bound) return;
+    bound = true;
+    box.addEventListener('input', myOnInput);
+    box.addEventListener('change', myOnInput);
+    box.addEventListener('click', myOnClick);
+  }
+
+  if (typeof switchAdminTab === 'function' && !switchAdminTab.__mayoristas) {
+    var original = switchAdminTab;
+    var wrapped = function (tabName) {
+      var r = original.apply(this, arguments);
+      try {
+        if (tabName === 'mayoristas') {
+          document.querySelectorAll('[id^="adminTab-"]').forEach(function (el) { el.style.display = 'none'; });
+          var mine = document.getElementById('adminTab-mayoristas');
+          if (mine) mine.style.display = 'block';
+          document.querySelectorAll('.admin-nav-btn').forEach(function (b) { b.classList.remove('active'); });
+          var btn = document.getElementById('tabBtn-mayoristas');
+          if (btn) btn.classList.add('active');
+          var area = document.getElementById('adminContentArea');
+          if (area) area.scrollTop = 0;
+          myBind(); myLoad();
+        }
+      } catch (err) { console.error('Panel Mayoristas:', err); }
+      return r;
+    };
+    wrapped.__mayoristas = true;
+    switchAdminTab = wrapped;
+  }
+})();
+</script>
+<script id="khalesi-admin-mayoristas-route">
+(function(){
+  "use strict";
+  if (window.__KH_ADMIN_MAYO) return;
+  window.__KH_ADMIN_MAYO = true;
+  var v = (new URL(location.href).searchParams.get("view") || "").toLowerCase();
+  if (v !== "adminmayoristas") return;
+  var asked = false, tries = 0;
+  var t = setInterval(function(){
+    tries++;
+    if (tries > 480) { clearInterval(t); return; }
+    if (!window.adminToken) {
+      if (!asked && typeof promptAdminLogin === "function") {
+        asked = true;
+        try { promptAdminLogin(); } catch(e){}
+      }
+      return;
+    }
+    var drawer = document.getElementById("adminDrawer");
+    if (drawer && getComputedStyle(drawer).display !== "none" && typeof switchAdminTab === "function") {
+      clearInterval(t);
+      switchAdminTab("mayoristas");
+    }
+  }, 500);
 })();
 </script>
 </body>
