@@ -2285,7 +2285,7 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
 <script>window.__KH_END=!0;
 </script>
 
-<!-- KHALESI · enlace único por modelo (?producto=SKU) -->
+<!-- KHALESI · enlace único por modelo (?producto=SKU), sin pop-up -->
 <script id="khalesi-deeplink">
 (function(){
   "use strict";
@@ -2299,8 +2299,6 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
   var historyOk = true;
   var lastOpen = false;
   var linkDone = false;
-  var readyAt = 0;
-  var sawPopup = false;
   var syncTimer = null;
 
   function $(id){ return document.getElementById(id); }
@@ -2357,31 +2355,26 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
     return null;
   }
 
-  function popupVisible(){
-    return isVisible($(POPUP_ID));
-  }
-
-  // Abre el modelo con la misma función de la tienda, después del pop-up.
+  // Abre el modelo directamente, sin pop-up.
   function runLink(key){
     var timer = setInterval(function(){
       if (linkDone) { clearInterval(timer); return; }
       if (isVisible($(MODAL_ID))) { linkDone = true; clearInterval(timer); return; }
       if (!storeReady() || typeof openQuickViewModal !== "function") return;
-      if (!readyAt) readyAt = Date.now();
 
       var p = findProduct(key);
-      if (!p) { linkDone = true; clearInterval(timer); return; }
-
-      if (popupVisible()) { sawPopup = true; return; }
-      if (!sawPopup && Date.now() - readyAt < 1500) return;
-
       linkDone = true;
       clearInterval(timer);
+      if (!p) return;
+
+      if (isVisible($(POPUP_ID)) && typeof closeStorePopup === "function") {
+        try { closeStorePopup(); } catch(e){}
+      }
       setTimeout(function(){
         try { openQuickViewModal(String(p.id)); }
         catch(e){ console.warn("Enlace de producto:", e); }
-      }, sawPopup ? 300 : 0);
-    }, 300);
+      }, 150);
+    }, 200);
   }
 
   function syncModal(){
@@ -2415,6 +2408,8 @@ d2luZG93Ll9fS0hfTUFJTj0hMDtsZXQgc3RvcmVEYXRhLHByaXZhdGVQcmljZUFkanVzdG1lbnRzPXtp
 
   var key = getKey();
   if (key) {
+    // Evita que la tienda muestre el pop-up inicial cuando se entra por un enlace de producto.
+    try { window.popupInitialLoadHandled = true; } catch(e){}
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", function(){ runLink(key); });
     } else {
